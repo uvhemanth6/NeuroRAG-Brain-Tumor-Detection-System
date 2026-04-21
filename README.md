@@ -77,15 +77,15 @@ Diagnostic Report
 ```bash
 git clone https://github.com/your-username/neuro-rag-brain-tumor-detection.git
 cd neuro-rag-brain-tumor-detection
-
+```
 
 ### 2. Setup Virtual Environment
 ```bash
-python -m venv venv
-# Windows
-venv\Scripts\activate
-# Mac/Linux
-source venv/bin/activate
+    python -m venv venv
+    # Windows
+    venv\Scripts\activate
+    # Mac/Linux
+    source venv/bin/activate
 ```
 
 ### 3. Install Dependencies
