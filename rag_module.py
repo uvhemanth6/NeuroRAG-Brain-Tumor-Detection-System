@@ -29,7 +29,15 @@ class MedicalVectorDB:
     def __init__(self, index_path=None):
         # Initialize sentence transformer for text embeddings
         print(f"Loading embedding model: {FAISS_CONFIG['embedding_model']}...")
-        self.embedding_model = SentenceTransformer(FAISS_CONFIG['embedding_model'])
+        # Loading from the local Hugging Face cache avoids a startup network
+        # request (the model may already be present on disk).
+        try:
+            self.embedding_model = SentenceTransformer(
+                FAISS_CONFIG['embedding_model'], local_files_only=True
+            )
+        except Exception:
+            # Preserve the usual first-run behavior when the model is not cached.
+            self.embedding_model = SentenceTransformer(FAISS_CONFIG['embedding_model'])
         self.embedding_dim = FAISS_CONFIG['embedding_dimension']
         
         # Initialize FAISS index
@@ -197,8 +205,9 @@ class MedicalVectorDB:
             results_with_scores = []
             for dist, idx in zip(text_distances[0], text_indices[0]):
                 if idx < len(self.documents):
-                    # Get document embedding
-                    doc_embedding = self.embed_text(self.documents[idx])
+                    # Reuse the document embedding already stored in FAISS.
+                    # Re-encoding every candidate adds avoidable transformer calls.
+                    doc_embedding = self.index.reconstruct(int(idx))
                     
                     # Calculate image-to-document similarity (cosine)
                     img_doc_sim = np.dot(image_embedding, doc_embedding) / (

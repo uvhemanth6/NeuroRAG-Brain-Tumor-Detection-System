@@ -21,7 +21,7 @@ class BrainTumorCNN:
         # Force CUDA if available
         if torch.cuda.is_available():
             self.device = torch.device("cuda")
-            print(f"🚀 Using GPU: {torch.cuda.get_device_name(0)}")
+            print(f"Using GPU: {torch.cuda.get_device_name(0)}")
         else:
             self.device = torch.device("cpu")
             print(f"Using device: CPU")
@@ -56,7 +56,7 @@ class BrainTumorCNN:
                     print(f"Failed to load {path}: {e}")
         
         if not model_loaded:
-            print("⚠️ No trained model found. Using pretrained VGG16 (untrained for tumor detection).")
+            print("WARNING: No trained model found. Using pretrained VGG16 (untrained for tumor detection).")
             print("   Train a model using the Colab notebook: RAG_CNN_Training_Colab.ipynb")
         
         # Image preprocessing pipeline
@@ -217,25 +217,25 @@ class BrainTumorCNN:
             if 'vgg16_state_dict' in checkpoint:
                 # Full checkpoint from Colab (brain_tumor_cnn_full.pth)
                 self.model.load_state_dict(checkpoint['vgg16_state_dict'])
-                print(f"✅ Model loaded from {path} (Colab full checkpoint)")
+                print(f"Model loaded from {path} (Colab full checkpoint)")
                 if 'best_val_acc' in checkpoint:
                     print(f"   Best validation accuracy: {checkpoint['best_val_acc']:.2f}%")
             elif 'model_state_dict' in checkpoint:
                 # Alternative format
                 self.model.load_state_dict(checkpoint['model_state_dict'])
-                print(f"✅ Model loaded from {path} (model_state_dict)")
+                print(f"Model loaded from {path} (model_state_dict)")
             elif 'features.0.weight' in checkpoint:
                 # Direct VGG16 state dict (brain_tumor_cnn.pth from Colab)
                 self.model.load_state_dict(checkpoint)
-                print(f"✅ Model loaded from {path} (VGG16 state dict)")
+                print(f"Model loaded from {path} (VGG16 state dict)")
             else:
                 # Try loading as full model state dict
                 self.model.load_state_dict(checkpoint)
-                print(f"✅ Model loaded from {path}")
+                print(f"Model loaded from {path}")
         else:
             # OrderedDict - direct state dict
             self.model.load_state_dict(checkpoint)
-            print(f"✅ Model loaded from {path} (state dict)")
+            print(f"Model loaded from {path} (state dict)")
 
 
 def create_sample_model():

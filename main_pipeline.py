@@ -8,9 +8,18 @@ Key Integration (per UROP Project spec):
 - FAISS vector database handles both text and image feature alignment
 """
 import os
+import sys
 from pathlib import Path
 from typing import Optional, Dict, Any
 import numpy as np
+
+# Streamlit inherits the Windows console encoding. Ensure log output cannot
+# crash inference when a dependency or report contains unsupported Unicode.
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except (OSError, ValueError):
+        pass
 
 from cnn_model import BrainTumorCNN
 from rag_module import MedicalVectorDB, initialize_medical_knowledge_base
@@ -81,18 +90,18 @@ class RAGCNNDiagnosticSystem:
         Returns:
             Dictionary containing analysis results and report
         """
-        print(f"\n📷 Analyzing MRI image: {image_path}")
+        print(f"\nAnalyzing MRI image: {image_path}")
         print("-" * 50)
         
         # Step 1: CNN Analysis
-        print("\n🧠 Step 1: Running CNN Analysis...")
+        print("\nStep 1: Running CNN Analysis...")
         cnn_results = self.cnn_model.get_diagnostic_features(image_path)
         
-        print(f"  ✓ Classification: {cnn_results['classification']}")
-        print(f"  ✓ Confidence: {cnn_results['confidence_score']}")
+        print(f"  Classification: {cnn_results['classification']}")
+        print(f"  Confidence: {cnn_results['confidence_score']}")
         
         # Step 2: Retrieve relevant literature using CNN embeddings + text query (Multimodal RAG)
-        print("\n📚 Step 2: Retrieving Relevant Medical Literature (Multimodal RAG)...")
+        print("\nStep 2: Retrieving Relevant Medical Literature (Multimodal RAG)...")
         search_query = self._build_search_query(cnn_results)
         
         # Get CNN embedding for multimodal retrieval
@@ -100,7 +109,7 @@ class RAGCNNDiagnosticSystem:
         
         # Use hybrid search combining text query with CNN embedding
         if cnn_embedding is not None:
-            print("  → Using CNN embedding for enhanced retrieval")
+            print("  Using CNN embedding for enhanced retrieval")
             retrieved_docs = self.vector_db.search_with_embedding(
                 query=search_query,
                 image_embedding=cnn_embedding,
@@ -110,7 +119,7 @@ class RAGCNNDiagnosticSystem:
         else:
             retrieved_docs = self.vector_db.search(search_query)
         
-        print(f"  ✓ Retrieved {len(retrieved_docs)} relevant documents")
+        print(f"  Retrieved {len(retrieved_docs)} relevant documents")
         for i, doc in enumerate(retrieved_docs[:3]):
             topic = doc.get('metadata', {}).get('topic', 'N/A')
             print(f"    {i+1}. {topic} (relevance: {1/(1+doc['score']):.2f})")
@@ -118,13 +127,13 @@ class RAGCNNDiagnosticSystem:
         # Step 3: Generate Report
         report = None
         if generate_report:
-            print("\n📋 Step 3: Generating Diagnostic Report...")
+            print("\nStep 3: Generating Diagnostic Report...")
             report = self.report_generator.generate_report(
                 cnn_results,
                 retrieved_docs,
                 patient_info
             )
-            print("  ✓ Report generated successfully")
+            print("  Report generated successfully")
         
         # Compile results
         results = {
@@ -190,7 +199,7 @@ def run_demo():
     system = RAGCNNDiagnosticSystem()
     
     # Print system status
-    print("\n📊 System Status:")
+    print("\nSystem Status:")
     status = system.get_system_status()
     print(f"  CNN Model: {status['cnn_model']['architecture']} on {status['cnn_model']['device']}")
     print(f"  Knowledge Base: {status['vector_database']['total_documents']} documents")
@@ -198,7 +207,7 @@ def run_demo():
     
     # Test knowledge base search
     print("\n" + "-" * 50)
-    print("📚 Testing Knowledge Base Search")
+    print("Testing Knowledge Base Search")
     print("-" * 50)
     
     queries = [
@@ -208,7 +217,7 @@ def run_demo():
     ]
     
     for query in queries:
-        print(f"\n🔍 Query: '{query}'")
+        print(f"\nQuery: '{query}'")
         results = system.search_knowledge_base(query, top_k=2)
         for i, res in enumerate(results):
             topic = res['metadata'].get('topic', 'N/A')

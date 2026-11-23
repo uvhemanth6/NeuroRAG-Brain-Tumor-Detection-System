@@ -3,6 +3,10 @@ torch>=2.0.0
 torchvision>=0.15.0
 tensorflow>=2.13.0
 
+# Web application and document uploads
+streamlit>=1.35.0
+PyPDF2>=3.0.0
+
 # Image Processing
 opencv-python>=4.8.0
 Pillow>=10.0.0

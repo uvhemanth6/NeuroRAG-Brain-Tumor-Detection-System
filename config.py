@@ -47,7 +47,7 @@ FAISS_CONFIG = {
 GEMINI_CONFIG = {
     "model_name": "gemini-2.0-flash",
     "temperature": 0.3,
-    "max_output_tokens": 2048,
+    "max_output_tokens": 768,
 }
 
 # API Key (set via environment variable for security)

@@ -4,11 +4,13 @@ Provides an interactive UI for MRI analysis
 """
 import streamlit as st
 import os
+import hashlib
 from pathlib import Path
 from PIL import Image
 import tempfile
 import PyPDF2
 import io
+from google.api_core import retry
 
 # Set page config first (must be first Streamlit command)
 st.set_page_config(
@@ -104,75 +106,85 @@ def show_analysis_page(system):
         analyze_btn = st.button("🔍 Analyze MRI", type="primary", use_container_width=True)
     
     with col2:
+        analysis_key = hashlib.sha256(uploaded_file.getvalue()).hexdigest() if uploaded_file else None
+
         if analyze_btn and uploaded_file:
             with st.spinner("Analyzing MRI image..."):
+                tmp_path = None
                 try:
-                    # Save uploaded file temporarily
                     with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as tmp:
-                        image.save(tmp.name)
+                        image.convert("RGB").save(tmp.name, format="JPEG")
                         tmp_path = tmp.name
-                    
-                    # Prepare patient info
+
                     patient_info = None
                     if patient_age or patient_gender or clinical_history:
                         patient_info = {
-                            "age": patient_age if patient_age else "Not provided",
-                            "gender": patient_gender if patient_gender else "Not provided",
-                            "history": clinical_history if clinical_history else "Not provided"
+                            "age": patient_age or "Not provided",
+                            "gender": patient_gender or "Not provided",
+                            "history": clinical_history or "Not provided",
                         }
-                    
-                    # Run analysis
+
                     results = system.analyze_mri(
                         tmp_path,
                         patient_info=patient_info,
-                        generate_report=True
+                        generate_report=False,
                     )
-                    
-                    # Clean up temp file
-                    os.unlink(tmp_path)
-                    
-                    # Display results
-                    cnn_results = results["cnn_analysis"]
-                    
-                    # Classification result with color
-                    st.subheader("Classification Result")
-                    if "Tumor" in cnn_results["classification"]:
-                        st.error(f"⚠️ **{cnn_results['classification']}**")
-                    else:
-                        st.success(f"✅ **{cnn_results['classification']}**")
-                    
-                    # Metrics
-                    col_a, col_b = st.columns(2)
-                    with col_a:
-                        st.metric("Confidence", cnn_results["confidence_score"])
-                    with col_b:
-                        st.metric("Tumor Probability", cnn_results["tumor_probability"])
-                    
-                    # Analysis summary
-                    st.subheader("Analysis Summary")
-                    st.info(cnn_results["analysis_summary"])
-                    
-                    # Retrieved documents
-                    st.subheader("Retrieved Medical Context")
-                    for i, doc in enumerate(results["retrieved_documents"][:3], 1):
-                        topic = doc.get("metadata", {}).get("topic", "General")
-                        with st.expander(f"📄 {topic}"):
-                            st.write(doc["document"])
-                    
-                    # Full report
-                    st.subheader("Detailed Diagnostic Report")
-                    with st.expander("📋 View Full Report", expanded=True):
-                        st.markdown(results["report"])
-                    
+                    st.session_state.mri_analysis = {
+                        "image_key": analysis_key,
+                        "results": results,
+                        "patient_info": patient_info,
+                    }
                 except Exception as e:
                     st.error(f"Error during analysis: {str(e)}")
-        
+                finally:
+                    if tmp_path and os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+
+        saved_analysis = st.session_state.get("mri_analysis")
+        if uploaded_file and saved_analysis and saved_analysis["image_key"] == analysis_key:
+            results = saved_analysis["results"]
+            cnn_results = results["cnn_analysis"]
+
+            st.subheader("Classification Result")
+            if "Tumor" in cnn_results["classification"]:
+                st.error(f"**{cnn_results['classification']}**")
+            else:
+                st.success(f"**{cnn_results['classification']}**")
+
+            col_a, col_b = st.columns(2)
+            with col_a:
+                st.metric("Confidence", cnn_results["confidence_score"])
+            with col_b:
+                st.metric("Tumor Probability", cnn_results["tumor_probability"])
+
+            st.subheader("Analysis Summary")
+            st.info(cnn_results["analysis_summary"])
+
+            st.subheader("Retrieved Medical Context")
+            for i, doc in enumerate(results["retrieved_documents"][:3], 1):
+                topic = doc.get("metadata", {}).get("topic", "General")
+                with st.expander(f"{i}. {topic}"):
+                    st.write(doc["document"])
+
+            if results.get("report"):
+                st.subheader("Detailed Diagnostic Report")
+                with st.expander("View Full Report", expanded=True):
+                    st.markdown(results["report"])
+            elif st.button("Generate Detailed Report", key="generate_mri_report"):
+                with st.spinner("Generating report..."):
+                    results["report"] = system.report_generator.generate_report(
+                        cnn_results,
+                        results["retrieved_documents"],
+                        saved_analysis["patient_info"],
+                    )
+                st.subheader("Detailed Diagnostic Report")
+                with st.expander("View Full Report", expanded=True):
+                    st.markdown(results["report"])
+
         elif analyze_btn and not uploaded_file:
             st.warning("Please upload an MRI image first.")
-        
         else:
-            st.info("👆 Upload an MRI image and click 'Analyze MRI' to get started.")
-
+            st.info("Upload an MRI image and click 'Analyze MRI' to get started.")
 
 def show_knowledge_base_page(system):
     """Knowledge Base Chatbot page."""
@@ -203,7 +215,7 @@ def show_knowledge_base_page(system):
                     try:
                         # Analyze the image
                         image = Image.open(mri_image)
-                        results = system.analyze_mri(image)
+                        results = system.analyze_mri(image, generate_report=False)
                         
                         # Store results in session state for chat context
                         st.session_state.last_mri_result = results
@@ -408,7 +420,13 @@ User's Question: {prompt}
 
 Respond naturally and helpfully. If discussing MRI results, explain what the CNN model detected and what it might mean. Always recommend professional medical consultation for any concerning findings."""
 
-                            response = system.report_generator.model.generate_content(gen_prompt)
+                            response = system.report_generator.model.generate_content(
+                                gen_prompt,
+                                request_options={
+                                    "timeout": 8,
+                                    "retry": retry.Retry(timeout=8),
+                                },
+                            )
                             answer = response.text
                             
                             # Add subtle source reference

@@ -5,6 +5,7 @@ Generates comprehensive medical diagnostic reports
 import os
 from typing import Dict, List, Optional
 import google.generativeai as genai
+from google.api_core import retry
 from config import GEMINI_CONFIG, GOOGLE_API_KEY, REPORT_TEMPLATE
 
 
@@ -60,7 +61,11 @@ class MedicalReportGenerator:
                     generation_config=genai.types.GenerationConfig(
                         temperature=GEMINI_CONFIG['temperature'],
                         max_output_tokens=GEMINI_CONFIG['max_output_tokens']
-                    )
+                    ),
+                    request_options={
+                        "timeout": 8,
+                        "retry": retry.Retry(timeout=8),
+                    },
                 )
                 return self._format_final_report(response.text)
             except Exception as e:
@@ -85,10 +90,12 @@ Analysis Summary: {cnn_results.get('analysis_summary', 'No summary available')}
             return "No relevant medical literature retrieved."
         
         context_parts = []
-        for i, doc in enumerate(documents, 1):
+        for i, doc in enumerate(documents[:3], 1):
             source = doc.get('metadata', {}).get('source', 'Unknown Source')
             topic = doc.get('metadata', {}).get('topic', 'General')
-            text = doc.get('document', '')
+            text = doc.get('document', '')[:600]
+            if len(doc.get('document', '')) > 600:
+                text += "..."
             context_parts.append(f"""
 Reference {i} - {topic} (Source: {source}):
 {text}
