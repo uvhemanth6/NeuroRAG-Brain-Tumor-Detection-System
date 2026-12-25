@@ -119,7 +119,7 @@ Open in browser: [http://localhost:8501](http://localhost:8501)
 - **Architecture:** VGG16
 - **Accuracy:** 86.27%
 - **Classes:** Tumor / No Tumor
-- **Training:** 10 epochs
+- **Training:** 25 epochs
 
 ---
 
